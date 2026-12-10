@@ -178,6 +178,7 @@ const App = (() => {
     if(page==='conferencia')loadConferencias();
     if(page==='mortalidade')loadMortalidade();
     if(page==='vendas')loadVendas();
+    if(page==='nutricao')loadNutricao();
   }
 
   // ── DASHBOARD ──
@@ -276,12 +277,14 @@ const App = (() => {
           ${a.mae_brinco?`<div class="list-sub">Mãe: ${a.mae_brinco}${a.pai_brinco?' · Pai: '+a.pai_brinco:''}</div>`:''}
           <div class="list-sub">Por: ${a.vaqueiro_nome||'Proprietário'} · ${fmtData(a.criado_em)}</div>
         </div>
+        <button class="btn btn-sm" onclick="editarAnimal(${a.id})">Editar</button>
         <button class="btn btn-sm" onclick="abrirVenda('${a.brinco}')">Vender</button>
         <button class="btn btn-sm" onclick="verHistorico('${a.brinco}','${(a.nome||'').replace(/'/g,"\\'")}')">Histórico</button>
         <button class="btn btn-sm btn-danger" onclick="deleteAnimal(${a.id},'${a.brinco}','${(a.nome||'').replace(/'/g,"\\'")}')">×</button>
       </div>`).join(''):'<div class="empty"><div class="empty-icon">🐄</div><div class="empty-text">Nenhum animal encontrado.</div></div>';
   }
 
+  window.editarAnimal=(id)=>{const a=animaisCache.find(x=>x.id===id);if(a)abrirEdicao('animais',a,loadRebanho);};
   window.filtrarRebanho=(f,btn)=>{filtroRebanho=f;document.querySelectorAll('.filter-btn-rebanho').forEach(b=>b.classList.remove('active'));btn.classList.add('active');renderRebanho();};
   window.buscarRebanho=(v)=>{buscaRebanho=v;renderRebanho();};
   window.deleteAnimal=async(id,brinco,nome)=>{
@@ -296,13 +299,15 @@ const App = (() => {
   };
 
   // ── SAÚDE ──
+  let saudeCache=[];
+  window.editarSaude=(id)=>{const r=saudeCache.find(x=>x.id===id);if(r)abrirEdicao('saude',r,loadSaude);};
   async function loadSaude(){
     try{
-      const rows=await api('GET','/api/saude');
+      const rows=await api('GET','/api/saude'); saudeCache=rows;
       document.getElementById('saude-list').innerHTML=rows.length?rows.map(s=>{
         const d=s.proxima_dose?diasAte(s.proxima_dose):null;
         const pb=s.proxima_dose?`<span class="badge ${d<0?'b-red':d<=30?'b-amber':'b-green'}">${fmtData(s.proxima_dose)}</span>`:'';
-        return`<div class="list-item"><div class="list-icon" style="background:#fef3c7">💉</div><div class="list-body"><div class="list-title">${s.animal_brinco} — ${s.tipo}</div><div class="list-sub">${s.produto}${s.dose?' · '+s.dose:''} · ${fmtData(s.data)}</div>${pb?`<div style="margin-top:4px">Próxima: ${pb}</div>`:''}<div class="list-sub">Por: ${s.vaqueiro_nome||'Proprietário'}</div></div></div>`;
+        return`<div class="list-item"><div class="list-icon" style="background:#fef3c7">💉</div><div class="list-body"><div class="list-title">${s.animal_brinco} — ${s.tipo}</div><div class="list-sub">${s.produto}${s.dose?' · '+s.dose:''} · ${fmtData(s.data)}</div>${pb?`<div style="margin-top:4px">Próxima: ${pb}</div>`:''}<div class="list-sub">Por: ${s.vaqueiro_nome||'Proprietário'}</div></div><button class="btn btn-sm" onclick="editarSaude(${s.id})">Editar</button></div>`;
       }).join(''):'<div class="empty"><div class="empty-icon">💉</div><div class="empty-text">Nenhum registro de saúde.</div></div>';
     }catch(e){}
   }
@@ -333,11 +338,13 @@ const App = (() => {
         </div>
         <div class="list-right" style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
           <div style="font-weight:700;color:${f.tipo==='entrada'?'#0F6E56':'#dc2626'}">${f.tipo==='entrada'?'+':'-'} R$ ${fmtBR(f.valor)}</div>
+          <button class="btn btn-sm" onclick="editarLanc(${f.id})">Editar</button>
           <button class="btn btn-sm btn-danger" onclick="excluirLancamento(${f.id},'${f.categoria}',${f.valor},'${f.tipo}')">Excluir</button>
         </div>
       </div>`).join(''):'<div class="empty"><div class="empty-icon">💵</div><div class="empty-text">Nenhum lançamento ainda.</div></div>';
   }
 
+  window.editarLanc=(id)=>{const f=finCache.find(x=>x.id===id);if(f)abrirEdicao('financeiro',f,loadFinanceiro);};
   window.excluirLancamento = async(id, categoria, valor, tipo) => {
     Confirm.mostrar({
       icone: tipo==='entrada'?'📈':'📉',
@@ -499,6 +506,13 @@ const App = (() => {
     setTimeout(()=>document.getElementById('ev-nome').focus(),300);
   };
   window.fecharEditar=()=>{ document.getElementById('ov-editar').classList.remove('show'); };
+  const isOwner=()=>me&&me.role==='owner';
+  const podeEd=(r)=>isOwner()||(me&&r&&r.registrado_por===me.id);
+  window.loadRebanhoWorker=()=>loadRebanhoWorker();
+  window.loadNascimentosWorker=()=>loadNascimentosWorker();
+  window.editarRemoto=async(tabela,id,depois)=>{
+    try{const r=await api('GET',`/api/editar/${tabela}/${id}`);abrirEdicao(tabela,r,depois);}catch(e){toast(e.message);}
+  };
   window.salvarEdicao=async()=>{
     const id=document.getElementById('ev-id').value, nome=document.getElementById('ev-nome').value.trim(), tel=document.getElementById('ev-tel').value.trim();
     if(!nome){document.getElementById('ev-err').textContent='Informe o nome.';return;}
@@ -566,9 +580,11 @@ const App = (() => {
 
   // ── VENDAS ──
   let vendasAnimais=[];
+  let vendasCache=[];
+  window.editarVenda=(id)=>{const v=vendasCache.find(x=>x.id===id);if(v)abrirEdicao('vendas',v,loadVendas);};
   async function loadVendas(){
     try{
-      const rows=await api('GET','/api/vendas');
+      const rows=await api('GET','/api/vendas'); vendasCache=rows;
       document.getElementById('vend-qtd').textContent=rows.length;
       document.getElementById('vend-total').textContent='R$ '+fmtBR(rows.reduce((t,v)=>t+v.valor,0));
       document.getElementById('vendas-list').innerHTML=rows.length?rows.map(v=>`
@@ -581,6 +597,7 @@ const App = (() => {
             ${v.comprador?`<div class="list-sub">Comprador: ${v.comprador}</div>`:''}
             ${v.observacao?`<div class="list-sub">${v.observacao}</div>`:''}
           </div>
+          <button class="btn btn-sm" onclick="editarVenda(${v.id})">Editar</button>
           <button class="btn btn-sm btn-danger" onclick="desfazerVenda(${v.id},'${v.animal_brinco}')">Desfazer</button>
         </div>`).join(''):'<div class="empty"><div class="empty-icon">🏷️</div><div class="empty-text">Nenhuma venda registrada.</div></div>';
     }catch(e){}
@@ -688,6 +705,146 @@ const App = (() => {
     }catch(e){toast(e.message);}
   };
 
+  // ── EDIÇÃO GENÉRICA ──
+  const esc = v => String(v==null?'':v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+  const SEXOS=[['Femea','Fêmea'],['Macho','Macho']];
+  const EDIT_DEF = {
+    animais:{titulo:'Editar animal',campos:[
+      {k:'brinco',l:'Brinco / ID *'},{k:'nome',l:'Nome'},{k:'raca',l:'Raça'},
+      {k:'categoria',l:'Categoria',t:'select',o:['Vaca','Touro','Novilha','Garrote','Bezerro','Bezerra','Boi'],on:"edCat(this.value)"},
+      {k:'sexo',l:'Sexo',t:'select',o:SEXOS},{k:'origem',l:'Origem',t:'select',o:['Nascido na fazenda','Comprado']},
+      {k:'nascimento',l:'Nascimento',t:'date'},{k:'peso',l:'Peso (kg)',t:'number'},
+      {k:'mae_brinco',l:'Brinco da mãe'},{k:'pai_brinco',l:'Brinco do pai'},
+      {k:'observacoes',l:'Observações',t:'textarea'}]},
+    vendas:{titulo:'Editar venda',campos:[
+      {k:'data',l:'Data *',t:'date'},{k:'valor',l:'Valor (R$) *',t:'number'},{k:'peso_venda',l:'Peso (kg)',t:'number'},
+      {k:'forma_pagamento',l:'Forma de pagamento',t:'select',o:['À vista','Parcelado','Transferência / PIX','Cheque','Outro']},
+      {k:'comprador',l:'Comprador',full:1},{k:'observacao',l:'Observação',full:1}]},
+    financeiro:{titulo:'Editar lançamento',campos:[
+      {k:'tipo',l:'Tipo',t:'select',o:[['entrada','Entrada'],['saida','Saída']]},
+      {k:'categoria',l:'Categoria',t:'select',o:['Venda de animal','Venda de leite','Ração / suplemento','Medicamento','Serviço veterinário','Compra de animal','Combustível','Mão de obra','Manutenção','Outro']},
+      {k:'valor',l:'Valor (R$) *',t:'number'},{k:'data',l:'Data *',t:'date'},{k:'observacao',l:'Observação',full:1}]},
+    saude:{titulo:'Editar registro de saúde',campos:[
+      {k:'tipo',l:'Tipo'},{k:'produto',l:'Produto'},{k:'dose',l:'Dose'},{k:'custo',l:'Custo (R$)',t:'number'},
+      {k:'data',l:'Data *',t:'date'},{k:'proxima_dose',l:'Próxima dose',t:'date'},{k:'observacoes',l:'Observações',t:'textarea'}]},
+    pesagens:{titulo:'Editar pesagem',campos:[
+      {k:'peso',l:'Peso (kg) *',t:'number'},{k:'data',l:'Data *',t:'date'},{k:'condicao_corporal',l:'Condição corporal'},{k:'observacoes',l:'Observações',t:'textarea'}]},
+    reproducao:{titulo:'Editar reprodução',campos:[
+      {k:'tipo',l:'Tipo'},{k:'touro_brinco',l:'Brinco do touro'},{k:'semen',l:'Sêmen'},{k:'data_evento',l:'Data *',t:'date'},
+      {k:'resultado',l:'Resultado',t:'select',o:['Aguardando','Positivo','Negativo']},{k:'data_parto_previsto',l:'Parto previsto',t:'date'},{k:'observacoes',l:'Observações',t:'textarea'}]},
+    nutricao:{titulo:'Editar trato',campos:[
+      {k:'tipo',l:'Tipo',t:'select',o:['Sal mineral','Sal proteinado','Ração','Núcleo / suplemento','Silagem','Feno / capim','Outro']},
+      {k:'data',l:'Data *',t:'date'},{k:'quantidade_kg',l:'Quantidade (kg) *',t:'number'},{k:'num_animais',l:'Nº de animais',t:'number'},
+      {k:'lote',l:'Lote / Pasto'},{k:'produto',l:'Produto / marca'},{k:'custo_total',l:'Custo total (R$)',t:'number'},{k:'observacoes',l:'Observações',t:'textarea'}]},
+    mortalidade:{titulo:'Editar óbito',campos:[
+      {k:'data_obito',l:'Data *',t:'date'},{k:'causa',l:'Causa',t:'select',o:['Não identificada','Doença','Acidente','Predador','Parto','Desconhecida']},
+      {k:'localizacao',l:'Localização'},{k:'peso_estimado',l:'Peso estimado (kg)',t:'number'},{k:'descricao',l:'Descrição',t:'textarea'}]}
+  };
+  let edCtx=null;
+  window.edCat=(c)=>{const x=sexoPorCategoria[c];const el=document.getElementById('ed-sexo');if(x&&el)el.value=x;};
+  window.abrirEdicao=(tabela,reg,depois)=>{
+    const def=EDIT_DEF[tabela]; if(!def)return;
+    edCtx={tabela,id:reg.id,depois,def};
+    document.getElementById('ed-titulo').textContent=def.titulo;
+    document.getElementById('ed-err').textContent='';
+    document.getElementById('ed-campos').innerHTML=def.campos.map(c=>{
+      const v=reg[c.k], full=(c.full||c.t==='textarea')?' full':'';
+      let inp;
+      if(c.t==='select'){
+        const ops=c.o.map(o=>Array.isArray(o)?o:[o,o]);
+        if(v&&!ops.some(o=>o[0]===v))ops.unshift([v,v]);
+        inp=`<select id="ed-${c.k}"${c.on?` onchange="${c.on}"`:''}>${ops.map(o=>`<option value="${esc(o[0])}"${o[0]===v?' selected':''}>${esc(o[1])}</option>`).join('')}</select>`;
+      } else if(c.t==='textarea') inp=`<textarea id="ed-${c.k}">${esc(v)}</textarea>`;
+      else inp=`<input id="ed-${c.k}" type="${c.t||'text'}"${c.t==='number'?' step="any"':''} value="${esc(v)}"/>`;
+      return `<div class="fg${full}"><label>${c.l}</label>${inp}</div>`;
+    }).join('');
+    openSheet('sheet-editar');
+  };
+  window.salvarEdicao=async()=>{
+    if(!edCtx)return;
+    const body={}; edCtx.def.campos.forEach(c=>body[c.k]=document.getElementById('ed-'+c.k).value);
+    try{
+      await api('PATCH',`/api/editar/${edCtx.tabela}/${edCtx.id}`,body);
+      closeSheet('sheet-editar'); toast('Alterações salvas!');
+      if(edCtx.depois)edCtx.depois();
+    }catch(e){document.getElementById('ed-err').textContent=e.message;}
+  };
+
+  // ── NUTRIÇÃO (sal / suplementos) ──
+  let nutCache=[];
+  const nutIcon={'Sal mineral':'🧂','Sal proteinado':'🧂','Ração':'🌾','Núcleo / suplemento':'💊','Silagem':'🌽','Feno / capim':'🌿','Outro':'📦'};
+  function nutItem(n,owner){
+    const gcab=(n.num_animais>0)?Math.round(n.quantidade_kg*1000/n.num_animais):null;
+    return `<div class="list-item">
+      <div class="list-icon" style="background:#ecfdf5">${nutIcon[n.tipo]||'🌿'}</div>
+      <div class="list-body">
+        <div class="list-title">${n.tipo}${n.produto?' — '+n.produto:''}</div>
+        <div class="list-sub">${fmtData(n.data)} · <strong>${fmtBR(n.quantidade_kg)} kg</strong>${n.lote?' · '+n.lote:''}</div>
+        <div class="list-sub">${n.num_animais?n.num_animais+' animais':''}${gcab!==null?' · '+gcab+' g/cabeça':''}${n.custo_total>0?' · R$ '+fmtBR(n.custo_total):''}</div>
+        ${n.observacoes?`<div class="list-sub">${esc(n.observacoes)}</div>`:''}
+        ${owner?`<div class="list-sub">Por: ${n.vaqueiro_nome||'Proprietário'}</div>`:''}
+      </div>
+      ${podeEd(n)?`<button class="btn btn-sm" onclick="editarNutricao(${n.id})">Editar</button>`:''}
+      ${owner?`<button class="btn btn-sm btn-danger" onclick="excluirNutricao(${n.id})">×</button>`:''}
+    </div>`;
+  }
+  function nutAlerta(){
+    const sal=nutCache.filter(n=>n.tipo==='Sal mineral'||n.tipo==='Sal proteinado').sort((a,b)=>b.data.localeCompare(a.data))[0];
+    if(!sal) return '<div class="alert al-amber">🧂 Nenhum trato de sal registrado ainda.</div>';
+    const dias=Math.max(0,Math.round((new Date(hoje())-new Date(sal.data))/86400000));
+    const cls=dias>30?'al-red':dias>15?'al-amber':'al-green';
+    return `<div class="alert ${cls}">🧂 Último trato de sal: ${fmtData(sal.data)} (${dias===0?'hoje':'há '+dias+' dia'+(dias>1?'s':'')})${dias>15?' — confira o cocho!':''}</div>`;
+  }
+  async function loadNutricao(){
+    try{
+      nutCache=await api('GET','/api/nutricao');
+      const lim=new Date(); lim.setDate(lim.getDate()-30); const l=lim.toISOString().slice(0,10);
+      const rec=nutCache.filter(n=>n.data>=l);
+      document.getElementById('nut-kg').textContent=fmtBR(rec.reduce((t,n)=>t+n.quantidade_kg,0))+' kg';
+      document.getElementById('nut-custo').textContent='R$ '+fmtBR(rec.reduce((t,n)=>t+(n.custo_total||0),0));
+      document.getElementById('nut-alerta').innerHTML=nutAlerta();
+      const por={}; rec.forEach(n=>{por[n.tipo]=por[n.tipo]||{kg:0,c:0};por[n.tipo].kg+=n.quantidade_kg;por[n.tipo].c+=(n.custo_total||0);});
+      document.getElementById('nut-tipos').innerHTML=Object.keys(por).length?Object.entries(por).map(([t,v])=>`<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f0ede8"><span>${nutIcon[t]||''} ${t}</span><span><strong>${fmtBR(v.kg)} kg</strong>${v.c>0?' · R$ '+fmtBR(v.c):''}</span></div>`).join(''):'<div class="empty"><div class="empty-text">Nenhum trato nos últimos 30 dias.</div></div>';
+      document.getElementById('nut-list').innerHTML=nutCache.length?nutCache.map(n=>nutItem(n,true)).join(''):'<div class="empty"><div class="empty-icon">🌿</div><div class="empty-text">Nenhum trato registrado.</div></div>';
+    }catch(e){}
+  }
+  async function loadNutricaoWorker(){
+    try{
+      nutCache=await api('GET','/api/nutricao');
+      document.getElementById('w-nut-alerta').innerHTML=nutAlerta();
+      document.getElementById('w-nut-list').innerHTML=nutCache.length?nutCache.slice(0,30).map(n=>nutItem(n,false)).join(''):'<div class="empty"><div class="empty-icon">🌿</div><div class="empty-text">Nenhum trato registrado.</div></div>';
+    }catch(e){}
+  }
+  const recarregarNutricao=()=>isOwner()?loadNutricao():loadNutricaoWorker();
+  window.editarNutricao=(id)=>editarRemoto('nutricao',id,recarregarNutricao);
+  window.excluirNutricao=(id)=>{
+    Confirm.mostrar({icone:'🗑️',titulo:'Excluir trato',corpo:'Excluir este registro? Se tiver custo, o lançamento em Finanças também é removido.',labelConfirmar:'Excluir',tipo:'danger',
+      callback:async()=>{await api('DELETE',`/api/nutricao/${id}`);loadNutricao();toast('Registro excluído.');}});
+  };
+  window.salvarNutricao=async()=>{
+    const qtd=parseFloat(document.getElementById('n-qtd').value);
+    if(!(qtd>0)){toast('Informe a quantidade em kg.');return;}
+    const data={
+      tipo:document.getElementById('n-tipo').value,
+      data:document.getElementById('n-data').value||hoje(),
+      quantidade_kg:qtd,
+      num_animais:parseInt(document.getElementById('n-animais').value)||null,
+      lote:document.getElementById('n-lote').value.trim(),
+      produto:document.getElementById('n-produto').value.trim(),
+      custo_total:parseFloat(document.getElementById('n-custo').value)||0,
+      observacoes:document.getElementById('n-obs').value.trim()
+    };
+    const limpar=()=>{['n-qtd','n-animais','n-lote','n-produto','n-custo','n-obs'].forEach(i=>document.getElementById(i).value='');document.getElementById('n-data').value=hoje();closeSheet('sheet-nutricao');};
+    if(Sync.isOnline()){
+      try{await api('POST','/api/nutricao',data);limpar();toast('Trato registrado!');
+        if(document.getElementById('op-nutricao')?.classList.contains('active'))loadNutricao();
+        if(document.getElementById('wk-page-nutricao-page')?.classList.contains('active'))loadNutricaoWorker();
+      }catch(e){toast('Erro: '+e.message);}
+    } else {
+      await LocalDB.add('nutricao',data);limpar();toast('Trato salvo — será enviado ao conectar.');updatePendingIndicator();
+    }
+  };
+
   // ── WORKER NAV ──
   window.workerNav=(page,btn)=>{
     document.querySelectorAll('.wk-page').forEach(p=>p.classList.remove('active'));
@@ -698,6 +855,7 @@ const App = (() => {
     if(page==='home') updatePendingIndicator();
     if(page==='nasc-list-page') loadNascimentosWorker();
     if(page==='rebanho-page') loadRebanhoWorker();
+    if(page==='nutricao-page') loadNutricaoWorker();
     if(page==='conferencia-page'){
       confAtiva=null;
       document.getElementById('conf-setup').classList.remove('hidden');
@@ -752,6 +910,8 @@ const App = (() => {
           <div class="list-title">${a.brinco}${a.nome?' — '+a.nome:''}</div>
           <div class="list-sub"><span class="badge ${catBadge[a.categoria]||'b-gray'}">${a.categoria}</span>${a.raca?' · '+a.raca:''}</div>
         </div>
+        <button class="btn btn-sm" data-b="${esc(a.brinco)}" data-n="${esc(a.nome||'')}" onclick="verHistorico(this.dataset.b,this.dataset.n)">Histórico</button>
+        ${podeEd(a)?`<button class="btn btn-sm" onclick="editarRemoto('animais',${a.id},loadRebanhoWorker)">Editar</button>`:''}
       </div>`).join('') :
       '<div class="empty"><div class="empty-icon">🐄</div><div class="empty-text">Nenhum animal encontrado.</div></div>';
   }
@@ -772,13 +932,13 @@ const App = (() => {
           <div class="list-title">Bezerro ${n.brinco_bezerro}${n.nome_bezerro?' — '+n.nome_bezerro:''}</div>
           <div class="list-sub">Mãe: ${n.mae_brinco} · ${fmtData(n.data_nascimento)}</div>
           <div class="list-sub"><span class="badge ${n.sexo==='Macho'?'b-blue':'b-pink'}">${n.sexo}</span>${n.peso_nascimento?' · '+n.peso_nascimento+' kg':''}</div>
-        </div></div>`).join(''):'<div class="empty"><div class="empty-icon">🐄</div><div class="empty-text">Nenhum nascimento registrado ainda.</div></div>';
+        </div>${podeEd(n)?`<button class="btn btn-sm" onclick="editarRemoto('nascimentos',${n.id},loadNascimentosWorker)">Editar</button>`:''}</div>`).join(''):'<div class="empty"><div class="empty-icon">🐄</div><div class="empty-text">Nenhum nascimento registrado ainda.</div></div>';
     }catch(e){}
   }
 
   function setTodayDates(){
     const t=hoje();
-    ['w-p-data','w-s-data','w-n-data','w-rep-data','fin-data'].forEach(id=>{const el=document.getElementById(id);if(el)el.value=t;});
+    ['w-p-data','w-s-data','w-n-data','w-rep-data','fin-data','n-data'].forEach(id=>{const el=document.getElementById(id);if(el)el.value=t;});
   }
 
   window.openSheet=id=>{
@@ -1125,9 +1285,11 @@ const App = (() => {
   });
 
   // ── MORTALIDADE ──────────────────────────────────
+  let mortCache=[];
+  window.editarObito=(id)=>{const r=mortCache.find(x=>x.id===id);if(r)abrirEdicao('mortalidade',r,loadMortalidade);};
   async function loadMortalidade(){
     try{
-      const rows = await api('GET','/api/mortalidade');
+      const rows = await api('GET','/api/mortalidade'); mortCache=rows;
       const el = document.getElementById('mort-list');
       if(!el) return;
       const causaBadge = {
@@ -1148,6 +1310,7 @@ const App = (() => {
             ${m.descricao?`<div class="list-sub">${m.descricao}</div>`:''}
             <div class="list-sub">Por: ${m.vaqueiro_nome||'Proprietário'}</div>
           </div>
+          ${me&&me.role==='owner'?`<button class="btn btn-sm" onclick="editarObito(${m.id})">Editar</button>`:''}
           <button class="btn btn-sm btn-danger" onclick="deletarObito(${m.id})">×</button>
         </div>`).join('') :
         '<div class="empty"><div class="empty-icon">📊</div><div class="empty-text">Nenhum óbito registrado.</div></div>';
@@ -1375,13 +1538,26 @@ const App = (() => {
   };
 
   // ── HISTÓRICO DO ANIMAL ──────────────────────────
+  let histCtx=null, histData=null;
+  window.editarHist=(tabela,id)=>{
+    const lista=tabela==='animais'?[histData.animal]:histData[tabela==='reproducao'?'repro':tabela];
+    const reg=lista.find(x=>x.id===id); if(!reg)return;
+    abrirEdicao(tabela,reg,()=>{
+      // brinco pode ter mudado
+      const b=tabela==='animais'?document.getElementById('ed-brinco')?.value||reg.brinco:histCtx.brinco;
+      verHistorico(b,tabela==='animais'?document.getElementById('ed-nome')?.value:histCtx.nome);
+      if(document.getElementById('op-rebanho').classList.contains('active'))loadRebanho();
+    });
+  };
   window.verHistorico = async(brinco, nome)=>{
+    histCtx={brinco,nome};
     document.getElementById('hist-titulo').textContent = `${brinco}${nome?' — '+nome:''}`;
     document.getElementById('hist-content').innerHTML = '<div style="text-align:center;padding:2rem;color:#888">Carregando...</div>';
     document.getElementById('ov-historico').classList.add('show');
     try{
-      const d = await api('GET',`/api/animais/${brinco}/historico`);
-      let html='';
+      const d = await api('GET',`/api/animais/${brinco}/historico`); histData=d;
+      const eb=(t,id,r)=>podeEd(r)?`<button class="btn btn-sm" onclick="editarHist('${t}',${id})">Editar</button>`:'';
+      let html=podeEd(d.animal)?`<button class="btn btn-sm" style="margin-bottom:.75rem" onclick="editarHist('animais',${d.animal.id})">✏️ Editar dados do animal</button>`:'';
       // Dados do animal
       html+=`<div class="metric-row" style="margin-bottom:.75rem">
         <div class="metric-card"><div class="metric-lbl">Categoria</div><div style="font-size:16px;font-weight:700">${d.animal.categoria}</div></div>
@@ -1390,19 +1566,19 @@ const App = (() => {
       // Pesagens
       if(d.pesagens.length){
         html+=`<div class="section-title">Pesagens (${d.pesagens.length})</div><div class="card">`;
-        html+=d.pesagens.map(p=>`<div class="list-item"><div class="list-icon" style="background:#dbeafe;font-size:14px">⚖️</div><div class="list-body"><div class="list-title">${p.peso} kg</div><div class="list-sub">${fmtData(p.data)} · CC: ${p.condicao_corporal}</div></div></div>`).join('');
+        html+=d.pesagens.map(p=>`<div class="list-item"><div class="list-icon" style="background:#dbeafe;font-size:14px">⚖️</div><div class="list-body"><div class="list-title">${p.peso} kg</div><div class="list-sub">${fmtData(p.data)} · CC: ${p.condicao_corporal}</div></div>${eb('pesagens',p.id,p)}</div>`).join('');
         html+='</div>';
       }
       // Saúde
       if(d.saude.length){
         html+=`<div class="section-title">Saúde (${d.saude.length})</div><div class="card">`;
-        html+=d.saude.map(s=>`<div class="list-item"><div class="list-icon" style="background:#fef3c7;font-size:14px">💉</div><div class="list-body"><div class="list-title">${s.tipo} — ${s.produto}</div><div class="list-sub">${fmtData(s.data)}${s.proxima_dose?' · Próxima: '+fmtData(s.proxima_dose):''}</div></div></div>`).join('');
+        html+=d.saude.map(s=>`<div class="list-item"><div class="list-icon" style="background:#fef3c7;font-size:14px">💉</div><div class="list-body"><div class="list-title">${s.tipo} — ${s.produto}</div><div class="list-sub">${fmtData(s.data)}${s.proxima_dose?' · Próxima: '+fmtData(s.proxima_dose):''}</div></div>${eb('saude',s.id,s)}</div>`).join('');
         html+='</div>';
       }
       // Reprodução
       if(d.repro.length){
         html+=`<div class="section-title">Reprodução (${d.repro.length})</div><div class="card">`;
-        html+=d.repro.map(r=>`<div class="list-item"><div class="list-icon" style="background:#fce7f3;font-size:14px">🔄</div><div class="list-body"><div class="list-title">${r.tipo}</div><div class="list-sub">${fmtData(r.data_evento)} · <span class="badge ${r.resultado==='Positivo'?'b-green':r.resultado==='Negativo'?'b-red':'b-amber'}">${r.resultado}</span></div></div></div>`).join('');
+        html+=d.repro.map(r=>`<div class="list-item"><div class="list-icon" style="background:#fce7f3;font-size:14px">🔄</div><div class="list-body"><div class="list-title">${r.tipo}</div><div class="list-sub">${fmtData(r.data_evento)} · <span class="badge ${r.resultado==='Positivo'?'b-green':r.resultado==='Negativo'?'b-red':'b-amber'}">${r.resultado}</span></div></div>${eb('reproducao',r.id,r)}</div>`).join('');
         html+='</div>';
       }
       if(!d.pesagens.length && !d.saude.length && !d.repro.length){

@@ -152,6 +152,23 @@
       <div class="card"><div id="conf-list-owner"></div></div>
     </div>
 
+    <!-- NUTRIÇÃO -->
+    <div id="op-nutricao" class="page owner-page">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.75rem">
+        <div class="section-title" style="margin:0">Sal e nutrição</div>
+        <button class="btn btn-sm btn-primary" style="background:#0F6E56;color:#fff;border-color:#0F6E56" onclick="openSheet('sheet-nutricao')">+ Registrar trato</button>
+      </div>
+      <div id="nut-alerta"></div>
+      <div class="metric-row">
+        <div class="metric-card"><div class="metric-lbl">Últimos 30 dias</div><div class="metric-val" id="nut-kg">—</div></div>
+        <div class="metric-card"><div class="metric-lbl">Custo (30 dias)</div><div class="metric-val" id="nut-custo">—</div></div>
+      </div>
+      <div class="section-title">Por tipo (30 dias)</div>
+      <div class="card"><div id="nut-tipos"></div></div>
+      <div class="section-title">Registros</div>
+      <div class="card"><div id="nut-list"></div></div>
+    </div>
+
     <!-- VENDAS -->
     <div id="op-vendas" class="page owner-page">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.75rem">
@@ -197,6 +214,7 @@
       <div class="rel-card" onclick="baixarCSV('saude')"><div class="rel-icon" style="background:#fef3c7">💉</div><div><div style="font-weight:700;font-size:14px">Saúde (.csv)</div><div style="font-size:12px;color:#888;margin-top:3px">Vacinas, tratamentos e exames</div></div></div>
       <div class="rel-card" onclick="baixarCSV('pesagens')"><div class="rel-icon" style="background:#dbeafe">⚖️</div><div><div style="font-weight:700;font-size:14px">Pesagens (.csv)</div><div style="font-size:12px;color:#888;margin-top:3px">Histórico de pesos</div></div></div>
       <div class="rel-card" onclick="baixarCSV('vendas')"><div class="rel-icon" style="background:#fef3c7">🏷️</div><div><div style="font-weight:700;font-size:14px">Vendas (.csv)</div><div style="font-size:12px;color:#888;margin-top:3px">Animais vendidos e valores</div></div></div>
+      <div class="rel-card" onclick="baixarCSV('nutricao')"><div class="rel-icon" style="background:#d1fae5">🌿</div><div><div style="font-weight:700;font-size:14px">Nutrição (.csv)</div><div style="font-size:12px;color:#888;margin-top:3px">Sal, ração e suplementos</div></div></div>
       <div class="rel-card" onclick="baixarCSV('financeiro')"><div class="rel-icon" style="background:#f3f4f6">💵</div><div><div style="font-weight:700;font-size:14px">Financeiro (.csv)</div><div style="font-size:12px;color:#888;margin-top:3px">Entradas e saídas</div></div></div>
     </div>
 
@@ -276,6 +294,10 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
       <span>Vendas</span>
     </button>
+    <button class="nav-item owner-nav-item" onclick="ownerNav('nutricao',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+      <span>Nutrição</span>
+    </button>
     <button class="nav-item owner-nav-item" onclick="ownerNav('relatorios',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
       <span>Relatórios</span>
@@ -325,6 +347,7 @@
         <div class="quick-btn" onclick="workerNav('rebanho-page',null)"><div class="quick-btn-icon">🐄</div><div class="quick-btn-label">Rebanho</div><div class="quick-btn-sub">Ver todos os animais</div></div>
         <div class="quick-btn" onclick="workerNav('conferencia-page',null)"><div class="quick-btn-icon">📋</div><div class="quick-btn-label">Conferência</div><div class="quick-btn-sub">Chamada do gado</div></div>
         <div class="quick-btn" onclick="workerNav('nasc-list-page',null)"><div class="quick-btn-icon">📊</div><div class="quick-btn-label">Nascimentos</div><div class="quick-btn-sub">Ver histórico</div></div>
+        <div class="quick-btn" onclick="workerNav('nutricao-page',null)"><div class="quick-btn-icon">🌿</div><div class="quick-btn-label">Sal / Nutrição</div><div class="quick-btn-sub">Trato do gado</div></div>
         <div class="quick-btn" onclick="workerNav('mort-page',null)"><div class="quick-btn-icon">💀</div><div class="quick-btn-label">Óbito</div><div class="quick-btn-sub">Registrar morte</div></div>
       </div>
       <div class="section-title">Registrar</div>
@@ -403,6 +426,16 @@
     </div>
 
     <!-- MORTALIDADE WORKER -->
+    <div id="wk-page-nutricao-page" class="page wk-page">
+      <button class="btn btn-sm" style="margin-bottom:.75rem" onclick="workerNav('home',null)">← Voltar</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.75rem">
+        <div class="section-title" style="margin:0">Sal / Nutrição</div>
+        <button class="btn btn-sm btn-primary" style="background:#0F6E56;color:#fff;border-color:#0F6E56" onclick="openSheet('sheet-nutricao')">+ Registrar trato</button>
+      </div>
+      <div id="w-nut-alerta"></div>
+      <div class="card"><div id="w-nut-list"></div></div>
+    </div>
+
     <div id="wk-page-mort-page" class="page wk-page">
       <button class="btn btn-sm" style="margin-bottom:.75rem" onclick="workerNav('home',null)">← Voltar</button>
       <div class="section-title">Registrar óbito</div>
@@ -754,6 +787,37 @@
       <button class="confirm-modal-cancel" onclick="Confirm.cancelar()">Cancelar</button>
       <button class="confirm-modal-confirm" id="cm-btn" onclick="Confirm.executar()">Confirmar</button>
     </div>
+  </div>
+</div>
+
+<!-- Registrar trato (sal / nutrição) -->
+<div id="sheet-nutricao" class="overlay-bg" onclick="if(event.target===this)closeSheet('sheet-nutricao')">
+  <div class="overlay-sheet">
+    <div class="overlay-handle"></div>
+    <div class="overlay-title">Registrar trato — sal / nutrição</div>
+    <div class="form-grid">
+      <div class="fg"><label>Tipo *</label><select id="n-tipo"><option>Sal mineral</option><option>Sal proteinado</option><option>Ração</option><option>Núcleo / suplemento</option><option>Silagem</option><option>Feno / capim</option><option>Outro</option></select></div>
+      <div class="fg"><label>Data *</label><input type="date" id="n-data"/></div>
+      <div class="fg"><label>Quantidade (kg) *</label><input type="number" id="n-qtd" placeholder="ex: 50" step="any"/></div>
+      <div class="fg"><label>Nº de animais</label><input type="number" id="n-animais" placeholder="ex: 40"/></div>
+      <div class="fg"><label>Lote / Pasto</label><input id="n-lote" placeholder="ex: Pasto 2"/></div>
+      <div class="fg"><label>Produto / marca</label><input id="n-produto" placeholder="ex: Sal 80"/></div>
+      <div class="fg"><label>Custo total (R$)</label><input type="number" id="n-custo" placeholder="opcional" step="0.01"/></div>
+      <div class="fg full"><label>Observações</label><input id="n-obs" placeholder="Nota opcional..."/></div>
+    </div>
+    <div style="font-size:12px;color:#888;margin-bottom:10px">Se informar o custo, ele entra automaticamente em Finanças como saída.</div>
+    <button class="btn btn-primary" onclick="salvarNutricao()">Salvar trato</button>
+  </div>
+</div>
+
+<!-- Editar registro (genérico) -->
+<div id="sheet-editar" class="overlay-bg" style="z-index:400" onclick="if(event.target===this)closeSheet('sheet-editar')">
+  <div class="overlay-sheet">
+    <div class="overlay-handle"></div>
+    <div class="overlay-title" id="ed-titulo">Editar</div>
+    <div class="form-grid" id="ed-campos"></div>
+    <div class="login-err" id="ed-err"></div>
+    <button class="btn btn-primary" onclick="salvarEdicao()">Salvar alterações</button>
   </div>
 </div>
 

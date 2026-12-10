@@ -7,11 +7,11 @@ const Sync = (() => {
     syncing=true;
     onStatusChange&&onStatusChange('syncing');
     try{
-      const [animais,pesagens,saude,nascimentos,reproducao,mortalidade]=await Promise.all([
+      const [animais,pesagens,saude,nascimentos,reproducao,mortalidade,nutricao]=await Promise.all([
         LocalDB.getPending('animais'),LocalDB.getPending('pesagens'),LocalDB.getPending('saude'),
-        LocalDB.getPending('nascimentos'),LocalDB.getPending('reproducao'),LocalDB.getPending('mortalidade')
+        LocalDB.getPending('nascimentos'),LocalDB.getPending('reproducao'),LocalDB.getPending('mortalidade'),LocalDB.getPending('nutricao')
       ]);
-      const temDados=animais.length||pesagens.length||saude.length||nascimentos.length||reproducao.length||mortalidade.length;
+      const temDados=animais.length||pesagens.length||saude.length||nascimentos.length||reproducao.length||mortalidade.length||nutricao.length;
       if(!temDados){syncing=false;onStatusChange&&onStatusChange('online');return;}
 
       // Sync mortalidade separado
@@ -19,6 +19,13 @@ const Sync = (() => {
         try{
           await fetch('/api/mortalidade',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m)});
           await LocalDB.markSynced('mortalidade',m.sync_id);
+        }catch(e){}
+      }
+
+      for(const n of nutricao){
+        try{
+          const r=await fetch('/api/nutricao',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(n)});
+          if(r.ok)await LocalDB.markSynced('nutricao',n.sync_id);
         }catch(e){}
       }
 

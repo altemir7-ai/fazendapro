@@ -238,6 +238,23 @@ db.exec(`
     criado_em TEXT DEFAULT (datetime('now'))
   );
 `);
+db.exec(`
+  CREATE TABLE IF NOT EXISTS nutricao (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    data TEXT NOT NULL,
+    tipo TEXT DEFAULT 'Sal mineral',
+    produto TEXT DEFAULT '',
+    lote TEXT DEFAULT '',
+    quantidade_kg REAL NOT NULL DEFAULT 0,
+    num_animais INTEGER,
+    custo_total REAL DEFAULT 0,
+    observacoes TEXT DEFAULT '',
+    financeiro_id INTEGER,
+    registrado_por INTEGER,
+    criado_em TEXT DEFAULT (datetime('now')),
+    sync_id TEXT UNIQUE
+  );
+`);
 db.prepare('INSERT OR IGNORE INTO config (chave,valor) VALUES (?,?)').run('meses_desmama','8');
 
 // Categoria automática: bezerro/bezerra -> garrote/novilha (pela idade);

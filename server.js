@@ -165,6 +165,140 @@ app.delete('/api/vendas/:id', authOwner, (req,res) => {
   res.json({ok:true});
 });
 
+// ── NUTRIÇÃO (sal, ração, suplementos) ────────────
+app.get('/api/nutricao', authAny, (req,res) => {
+  res.json(db.prepare(`SELECT n.*,v.nome as vaqueiro_nome FROM nutricao n LEFT JOIN vaqueiros v ON n.registrado_por=v.id ORDER BY n.data DESC, n.id DESC LIMIT 500`).all());
+});
+
+app.post('/api/nutricao', authAny, (req,res) => {
+  const {data,tipo,produto,lote,quantidade_kg,num_animais,custo_total,observacoes,sync_id} = req.body;
+  const q = Number(quantidade_kg);
+  if (!(q > 0)) return res.status(400).json({error:'Informe a quantidade em kg.'});
+  const wId = req.session.user.role==='worker' ? req.session.user.id : null;
+  const sid = sync_id || (Date.now().toString(36)+Math.random().toString(36).slice(2));
+  const dt = data || new Date().toISOString().slice(0,10);
+  const custo = Number(custo_total) > 0 ? Number(custo_total) : 0;
+  try {
+    db.transaction(() => {
+      const i = db.prepare('INSERT OR IGNORE INTO nutricao (data,tipo,produto,lote,quantidade_kg,num_animais,custo_total,observacoes,registrado_por,sync_id) VALUES (?,?,?,?,?,?,?,?,?,?)')
+        .run(dt, tipo||'Sal mineral', produto||'', lote||'', q, num_animais?parseInt(num_animais):null, custo, observacoes||'', wId, sid);
+      if (i.changes > 0) {
+        if (custo > 0) {
+          const f = db.prepare("INSERT INTO financeiro (tipo,categoria,valor,data,observacao,registrado_por) VALUES ('saida','Ração / suplemento',?,?,?,?)")
+            .run(custo, dt, `Nutrição: ${tipo||'Sal mineral'}${produto?' '+produto:''}`, wId);
+          db.prepare('UPDATE nutricao SET financeiro_id=? WHERE id=?').run(f.lastInsertRowid, i.lastInsertRowid);
+        }
+        if (wId) addFeed(wId,'Nutrição',`${tipo||'Sal mineral'} — ${q} kg${lote?' ('+lote+')':''}`,'teal');
+      }
+    })();
+    res.json({ok:true});
+  } catch(e) { res.status(500).json({error:e.message}); }
+});
+
+app.delete('/api/nutricao/:id', authOwner, (req,res) => {
+  const n = db.prepare('SELECT * FROM nutricao WHERE id=?').get(req.params.id);
+  if (!n) return res.status(404).json({error:'Registro não encontrado.'});
+  db.transaction(() => {
+    if (n.financeiro_id) db.prepare('DELETE FROM financeiro WHERE id=?').run(n.financeiro_id);
+    db.prepare('DELETE FROM nutricao WHERE id=?').run(n.id);
+  })();
+  res.json({ok:true});
+});
+
+// ── EDIÇÃO (corrigir informações) ─────────────────
+const EDITAVEL = {
+  animais:     {cols:['brinco','nome','raca','categoria','sexo','nascimento','peso','pai_brinco','mae_brinco','origem','observacoes'], num:['peso']},
+  vendas:      {cols:['comprador','data','peso_venda','valor','forma_pagamento','observacao'], num:['peso_venda','valor']},
+  financeiro:  {cols:['tipo','categoria','valor','data','animal_brinco','observacao'], num:['valor']},
+  saude:       {cols:['tipo','produto','dose','data','proxima_dose','custo','observacoes'], num:['custo']},
+  pesagens:    {cols:['peso','data','condicao_corporal','observacoes'], num:['peso']},
+  reproducao:  {cols:['tipo','touro_brinco','semen','data_evento','resultado','data_parto_previsto','observacoes'], num:[]},
+  nascimentos: {cols:['nome_bezerro','sexo','mae_brinco','pai_brinco','data_nascimento','peso_nascimento','condicao','observacoes'], num:['peso_nascimento']},
+  mortalidade: {cols:['data_obito','causa','descricao','localizacao','peso_estimado'], num:['peso_estimado']},
+  nutricao:    {cols:['data','tipo','produto','lote','quantidade_kg','num_animais','custo_total','observacoes'], num:['quantidade_kg','num_animais','custo_total']}
+};
+const SO_DONO = ['vendas','financeiro'];  // vaqueiro não edita
+function podeEditar(req, t, reg) {
+  const u = req.session.user;
+  if (u.role==='owner') return true;
+  return !SO_DONO.includes(t) && reg.registrado_por === u.id;
+}
+const OBRIGATORIO = {animais:['brinco'], vendas:['valor','data'], financeiro:['valor','data'], saude:['data'], pesagens:['peso','data'], reproducao:['data_evento'], nascimentos:['data_nascimento','mae_brinco'], mortalidade:['data_obito'], nutricao:['data','quantidade_kg']};
+
+app.get('/api/editar/:tabela/:id', authAny, (req,res) => {
+  const t = req.params.tabela;
+  if (!EDITAVEL[t]) return res.status(400).json({error:'Tabela inválida.'});
+  const reg = db.prepare(`SELECT * FROM ${t} WHERE id=?`).get(req.params.id);
+  if (!reg) return res.status(404).json({error:'Registro não encontrado.'});
+  if (!podeEditar(req,t,reg)) return res.status(403).json({error:'Você só pode editar o que você mesmo registrou.'});
+  res.json(reg);
+});
+
+app.patch('/api/editar/:tabela/:id', authAny, (req,res) => {
+  const t = req.params.tabela, def = EDITAVEL[t];
+  if (!def) return res.status(400).json({error:'Tabela inválida.'});
+  const atual = db.prepare(`SELECT * FROM ${t} WHERE id=?`).get(req.params.id);
+  if (!atual) return res.status(404).json({error:'Registro não encontrado.'});
+  if (!podeEditar(req,t,atual)) return res.status(403).json({error:'Você só pode editar o que você mesmo registrou.'});
+  const dados = {};
+  for (const c of def.cols) {
+    if (!(c in req.body)) continue;
+    let v = req.body[c];
+    if (def.num.includes(c)) { v = (v===''||v==null) ? null : Number(v); if (v!==null && isNaN(v)) return res.status(400).json({error:`Valor inválido em ${c}.`}); }
+    else v = (v==null) ? '' : String(v).trim();
+    dados[c] = v;
+  }
+  for (const c of (OBRIGATORIO[t]||[])) if (c in dados && (dados[c]===''||dados[c]===null)) return res.status(400).json({error:'Preencha os campos obrigatórios (*).'});
+  const chaves = Object.keys(dados);
+  if (!chaves.length) return res.json({ok:true});
+  try {
+    db.transaction(() => {
+      // Mudança de brinco: confere duplicidade e acompanha todo o histórico
+      if (t==='animais' && dados.brinco && dados.brinco!==atual.brinco) {
+        if (db.prepare('SELECT id FROM animais WHERE brinco=? AND id!=?').get(dados.brinco, atual.id)) throw new Error('Já existe outro animal com esse brinco.');
+        const o = atual.brinco, n = dados.brinco;
+        [['pesagens','animal_brinco'],['saude','animal_brinco'],['reproducao','femea_brinco'],['reproducao','touro_brinco'],
+         ['mortalidade','animal_brinco'],['vendas','animal_brinco'],['financeiro','animal_brinco'],['conferencia_animais','animal_brinco'],
+         ['nascimentos','brinco_bezerro'],['nascimentos','mae_brinco'],['nascimentos','pai_brinco'],['animais','mae_brinco'],['animais','pai_brinco']
+        ].forEach(([tb,col]) => db.prepare(`UPDATE ${tb} SET ${col}=? WHERE ${col}=?`).run(n,o));
+      }
+      db.prepare(`UPDATE ${t} SET ${chaves.map(c=>c+'=?').join(',')} WHERE id=?`).run(...chaves.map(c=>dados[c]), atual.id);
+      if (t==='animais' && 'nome' in dados) {
+        db.prepare('UPDATE vendas SET animal_nome=? WHERE animal_brinco=?').run(dados.nome, dados.brinco||atual.brinco);
+        db.prepare('UPDATE mortalidade SET animal_nome=? WHERE animal_brinco=?').run(dados.nome, dados.brinco||atual.brinco);
+      }
+      if (t==='vendas' && atual.financeiro_id) {
+        const v = db.prepare('SELECT * FROM vendas WHERE id=?').get(atual.id);
+        db.prepare('UPDATE financeiro SET valor=?,data=?,observacao=? WHERE id=?').run(v.valor, v.data,
+          `Venda ${v.animal_brinco}${v.animal_nome?' ('+v.animal_nome+')':''}${v.comprador?' para '+v.comprador:''}`, atual.financeiro_id);
+      }
+      if (t==='financeiro') {
+        const f = db.prepare('SELECT * FROM financeiro WHERE id=?').get(atual.id);
+        db.prepare('UPDATE vendas SET valor=?,data=? WHERE financeiro_id=?').run(f.valor, f.data, atual.id);
+      }
+      if (t==='nutricao') {
+        const n = db.prepare('SELECT * FROM nutricao WHERE id=?').get(atual.id);
+        const obs = `Nutrição: ${n.tipo}${n.produto?' '+n.produto:''}`;
+        if (n.custo_total>0 && n.financeiro_id) db.prepare('UPDATE financeiro SET valor=?,data=?,observacao=? WHERE id=?').run(n.custo_total,n.data,obs,n.financeiro_id);
+        else if (n.custo_total>0) {
+          const f = db.prepare("INSERT INTO financeiro (tipo,categoria,valor,data,observacao) VALUES ('saida','Ração / suplemento',?,?,?)").run(n.custo_total,n.data,obs);
+          db.prepare('UPDATE nutricao SET financeiro_id=? WHERE id=?').run(f.lastInsertRowid,n.id);
+        } else if (n.financeiro_id) {
+          db.prepare('DELETE FROM financeiro WHERE id=?').run(n.financeiro_id);
+          db.prepare('UPDATE nutricao SET financeiro_id=NULL WHERE id=?').run(n.id);
+        }
+      }
+      if (t==='nascimentos') {
+        const n = db.prepare('SELECT * FROM nascimentos WHERE id=?').get(atual.id);
+        db.prepare('UPDATE animais SET nome=?,sexo=?,nascimento=?,peso=?,mae_brinco=?,pai_brinco=? WHERE brinco=?')
+          .run(n.nome_bezerro, n.sexo, n.data_nascimento, n.peso_nascimento, n.mae_brinco, n.pai_brinco, n.brinco_bezerro);
+      }
+    })();
+    db.recalcularCategorias();
+    res.json({ok:true});
+  } catch(e) { res.status(400).json({error:e.message}); }
+});
+
 // ── VAQUEIROS ─────────────────────────────────────
 app.get('/api/vaqueiros', authOwner, (req,res) => {
   res.json(db.prepare(`
@@ -292,7 +426,7 @@ app.get('/api/animais', authOwner, (req,res) => {
 // Rota para o vaqueiro listar animais (somente campos necessários para conferência)
 app.get('/api/animais/lista', authAny, (req,res) => {
   db.recalcularCategorias();
-  res.json(db.prepare(`SELECT id,brinco,nome,categoria,raca FROM animais WHERE ativo=1 ORDER BY brinco`).all());
+  res.json(db.prepare(`SELECT id,brinco,nome,categoria,raca,registrado_por FROM animais WHERE ativo=1 ORDER BY brinco`).all());
 });
 
 app.delete('/api/animais/:id', authOwner, (req,res) => {
@@ -301,7 +435,7 @@ app.delete('/api/animais/:id', authOwner, (req,res) => {
 });
 
 // ── NASCIMENTOS ───────────────────────────────────
-app.get('/api/nascimentos', authOwner, (req,res) => {
+app.get('/api/nascimentos', authAny, (req,res) => {
   res.json(db.prepare(`SELECT n.*,v.nome as vaqueiro_nome FROM nascimentos n LEFT JOIN vaqueiros v ON n.registrado_por=v.id ORDER BY n.data_nascimento DESC`).all());
 });
 
@@ -533,6 +667,7 @@ app.get('/api/relatorio/csv/:tabela', authOwner, (req,res) => {
     saude: 'SELECT animal_brinco,tipo,produto,dose,data,proxima_dose,custo,observacoes FROM saude ORDER BY data DESC',
     pesagens: 'SELECT animal_brinco,peso,data,condicao_corporal,observacoes FROM pesagens ORDER BY data DESC',
     vendas: 'SELECT animal_brinco,animal_nome,categoria,comprador,data,peso_venda,valor,forma_pagamento,observacao FROM vendas ORDER BY data DESC',
+    nutricao: 'SELECT data,tipo,produto,lote,quantidade_kg,num_animais,custo_total,observacoes FROM nutricao ORDER BY data DESC',
     financeiro: 'SELECT tipo,categoria,valor,data,animal_brinco,observacao FROM financeiro ORDER BY data DESC'
   };
   const query = tabelas[req.params.tabela];
@@ -677,4 +812,4 @@ app.get('/api/alertas/whatsapp', authOwner, (req,res) => {
   res.json({ok:true,url:`https://wa.me/${numero}?text=${texto}`,count:vencidos.length});
 });
 
-app.listen(PORT, () => console.log(`FazendaPro v10 rodando na porta ${PORT}`));
+app.listen(PORT, () => console.log(`FazendaPro v11 rodando na porta ${PORT}`));
