@@ -4,7 +4,7 @@ const App = (() => {
   const fmtData = d => { if(!d)return'—'; const[y,m,dd]=d.split('-'); return`${dd}/${m}/${y}`; };
   const fmtBR = v => Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const diasAte = d => Math.round((new Date(d)-new Date())/86400000);
-  const catBadge = {Vaca:'b-teal',Touro:'b-blue',Novilha:'b-amber',Bezerro:'b-green',Bezerra:'b-pink',Boi:'b-gray'};
+  const catBadge = {Vaca:'b-teal',Touro:'b-blue',Novilha:'b-amber',Bezerro:'b-green',Bezerra:'b-pink',Boi:'b-gray',Garrote:'b-blue'};
 
   // ── SISTEMA DE CONFIRMAÇÃO CENTRALIZADO ──────────
   const Confirm = (() => {
@@ -49,7 +49,7 @@ const App = (() => {
   // Sexo automático por categoria
   const sexoPorCategoria = {
     'Vaca':'Femea','Novilha':'Femea','Bezerra':'Femea',
-    'Touro':'Macho','Boi':'Macho','Bezerro':'Macho'
+    'Touro':'Macho','Boi':'Macho','Bezerro':'Macho','Garrote':'Macho'
   };
   window.autoSexoCategoria = (cat)=>{
     const sexo = sexoPorCategoria[cat];
@@ -93,6 +93,7 @@ const App = (() => {
     document.getElementById('f-owner').classList.toggle('hidden',role!=='owner');
     document.getElementById('f-worker').classList.toggle('hidden',role!=='worker');
     document.getElementById('login-err').textContent='';
+    document.getElementById('esqueci-wrap').classList.toggle('hidden',role!=='owner');
   };
 
   window.doLogin=async()=>{
@@ -173,9 +174,10 @@ const App = (() => {
     if(page==='vaqueiros')loadVaqueiros();
     if(page==='produtos')loadProdutos();
     if(page==='relatorios')renderRelatorios();
-    if(page==='config')renderConfig();
+    if(page==='config'){renderConfig();carregarSeguranca();}
     if(page==='conferencia')loadConferencias();
     if(page==='mortalidade')loadMortalidade();
+    if(page==='vendas')loadVendas();
   }
 
   // ── DASHBOARD ──
@@ -241,7 +243,7 @@ const App = (() => {
   }
 
   function atualizarContsFiltros(){
-    const cats = ['Vaca','Touro','Boi','Novilha','Bezerro','Bezerra'];
+    const cats = ['Vaca','Touro','Boi','Novilha','Garrote','Bezerro','Bezerra'];
     const total = animaisCache.length;
     // Atualizar botão Todos
     document.querySelectorAll('.filter-btn-rebanho').forEach(btn => {
@@ -250,7 +252,7 @@ const App = (() => {
       const cat = cats.find(c=>c===txt||c+'s'===txt||c+'as'===txt||
         (txt==='Vacas'&&c==='Vaca')||(txt==='Touros'&&c==='Touro')||
         (txt==='Bois'&&c==='Boi')||(txt==='Novilhas'&&c==='Novilha')||
-        (txt==='Bezerros'&&c==='Bezerro')||(txt==='Bezerras'&&c==='Bezerra'));
+        (txt==='Garrotes'&&c==='Garrote')||(txt==='Bezerros'&&c==='Bezerro')||(txt==='Bezerras'&&c==='Bezerra'));
       if(cat){
         const n = animaisCache.filter(a=>a.categoria===cat).length;
         btn.textContent=`${txt} (${n})`;
@@ -274,6 +276,7 @@ const App = (() => {
           ${a.mae_brinco?`<div class="list-sub">Mãe: ${a.mae_brinco}${a.pai_brinco?' · Pai: '+a.pai_brinco:''}</div>`:''}
           <div class="list-sub">Por: ${a.vaqueiro_nome||'Proprietário'} · ${fmtData(a.criado_em)}</div>
         </div>
+        <button class="btn btn-sm" onclick="abrirVenda('${a.brinco}')">Vender</button>
         <button class="btn btn-sm" onclick="verHistorico('${a.brinco}','${(a.nome||'').replace(/'/g,"\\'")}')">Histórico</button>
         <button class="btn btn-sm btn-danger" onclick="deleteAnimal(${a.id},'${a.brinco}','${(a.nome||'').replace(/'/g,"\\'")}')">×</button>
       </div>`).join(''):'<div class="empty"><div class="empty-icon">🐄</div><div class="empty-text">Nenhum animal encontrado.</div></div>';
@@ -561,6 +564,130 @@ const App = (() => {
     catch(e){toast(e.message);}
   };
 
+  // ── VENDAS ──
+  let vendasAnimais=[];
+  async function loadVendas(){
+    try{
+      const rows=await api('GET','/api/vendas');
+      document.getElementById('vend-qtd').textContent=rows.length;
+      document.getElementById('vend-total').textContent='R$ '+fmtBR(rows.reduce((t,v)=>t+v.valor,0));
+      document.getElementById('vendas-list').innerHTML=rows.length?rows.map(v=>`
+        <div class="list-item">
+          <div class="list-icon" style="background:#fef3c7">🏷️</div>
+          <div class="list-body">
+            <div class="list-title">${v.animal_brinco}${v.animal_nome?' — '+v.animal_nome:''}</div>
+            <div class="list-sub"><span class="badge ${catBadge[v.categoria]||'b-gray'}">${v.categoria||'Animal'}</span> · ${fmtData(v.data)}${v.peso_venda?' · '+v.peso_venda+' kg':''}</div>
+            <div class="list-sub"><strong>R$ ${fmtBR(v.valor)}</strong>${v.forma_pagamento?' · '+v.forma_pagamento:''}</div>
+            ${v.comprador?`<div class="list-sub">Comprador: ${v.comprador}</div>`:''}
+            ${v.observacao?`<div class="list-sub">${v.observacao}</div>`:''}
+          </div>
+          <button class="btn btn-sm btn-danger" onclick="desfazerVenda(${v.id},'${v.animal_brinco}')">Desfazer</button>
+        </div>`).join(''):'<div class="empty"><div class="empty-icon">🏷️</div><div class="empty-text">Nenhuma venda registrada.</div></div>';
+    }catch(e){}
+  }
+
+  window.abrirVenda=async(brinco)=>{
+    try{
+      vendasAnimais=await api('GET','/api/animais');
+      document.getElementById('lista-animais-venda').innerHTML=vendasAnimais.map(a=>`<option value="${a.brinco}">${a.nome?a.nome+' · ':''}${a.categoria}</option>`).join('');
+    }catch(e){}
+    ['v-valor','v-peso','v-comprador','v-obs'].forEach(i=>document.getElementById(i).value='');
+    document.getElementById('v-data').value=hoje();
+    document.getElementById('v-err').textContent='';
+    document.getElementById('v-brinco').value=brinco||'';
+    vendaPreencher(brinco||'');
+    openSheet('sheet-venda');
+  };
+
+  window.vendaPreencher=(b)=>{
+    const a=vendasAnimais.find(x=>x.brinco===b.trim());
+    document.getElementById('v-info').value=a?`${a.categoria}${a.nome?' · '+a.nome:''}${a.raca?' · '+a.raca:''}`:'';
+    if(a&&a.peso&&!document.getElementById('v-peso').value)document.getElementById('v-peso').value=a.peso;
+  };
+
+  window.salvarVenda=async()=>{
+    const err=document.getElementById('v-err'); err.textContent='';
+    const body={
+      animal_brinco:document.getElementById('v-brinco').value.trim(),
+      data:document.getElementById('v-data').value,
+      valor:document.getElementById('v-valor').value,
+      peso_venda:document.getElementById('v-peso').value||null,
+      forma_pagamento:document.getElementById('v-forma').value,
+      comprador:document.getElementById('v-comprador').value.trim(),
+      observacao:document.getElementById('v-obs').value.trim()
+    };
+    if(!body.animal_brinco){err.textContent='Informe o brinco do animal.';return;}
+    if(body.valor===''){err.textContent='Informe o valor da venda.';return;}
+    try{
+      await api('POST','/api/vendas',body);
+      closeSheet('sheet-venda');
+      toast('Venda registrada! Valor lançado em Finanças.');
+      if(document.getElementById('op-vendas').classList.contains('active'))loadVendas();
+      if(document.getElementById('op-rebanho').classList.contains('active'))loadRebanho();
+    }catch(e){err.textContent=e.message;}
+  };
+
+  window.desfazerVenda=(id,brinco)=>{
+    Confirm.mostrar({
+      icone:'↩️',
+      titulo:'Desfazer venda',
+      corpo:`O animal <strong>${brinco}</strong> volta ao rebanho e o lançamento de entrada no financeiro é removido.`,
+      labelConfirmar:'Desfazer venda',
+      tipo:'danger',
+      callback:async()=>{await api('DELETE',`/api/vendas/${id}`);loadVendas();toast('Venda desfeita. Animal de volta ao rebanho.');}
+    });
+  };
+
+  // ── RECUPERAÇÃO DE SENHA ──
+  window.abrirRecuperar=async()=>{
+    ['rec-resposta','rec-codigo','rec-nova','rec-conf'].forEach(i=>document.getElementById(i).value='');
+    document.getElementById('rec-err').textContent='';
+    document.getElementById('rec-msg').textContent='Carregando...';
+    document.getElementById('rec-btn').classList.add('hidden');
+    document.getElementById('rec-resp-wrap').classList.add('hidden');
+    document.getElementById('rec-cod-wrap').classList.add('hidden');
+    openSheet('sheet-recuperar');
+    try{
+      const d=await api('POST','/api/recuperar/pergunta',{});
+      document.getElementById('rec-msg').textContent='Responda sua pergunta secreta e escolha uma nova senha.';
+      if(d.temPergunta){document.getElementById('rec-pergunta').textContent=d.pergunta;document.getElementById('rec-resp-wrap').classList.remove('hidden');}
+      else document.getElementById('rec-msg').textContent='Digite o código de recuperação e escolha uma nova senha.';
+      if(d.temCodigo)document.getElementById('rec-cod-wrap').classList.remove('hidden');
+      document.getElementById('rec-btn').classList.remove('hidden');
+    }catch(e){document.getElementById('rec-msg').textContent=e.message;}
+  };
+
+  window.redefinirSenha=async()=>{
+    const err=document.getElementById('rec-err'); err.textContent='';
+    const n=document.getElementById('rec-nova').value, c=document.getElementById('rec-conf').value;
+    if(n!==c){err.textContent='As senhas não coincidem.';return;}
+    if(n.length<4){err.textContent='Mínimo 4 caracteres.';return;}
+    try{
+      await api('POST','/api/recuperar/redefinir',{resposta:document.getElementById('rec-resposta').value,codigo:document.getElementById('rec-codigo').value,senha_nova:n});
+      closeSheet('sheet-recuperar');
+      document.getElementById('l-senha').value='';
+      document.getElementById('login-err').textContent='';
+      toast('Senha redefinida! Entre com a nova senha.',4000);
+    }catch(e){err.textContent=e.message;}
+  };
+
+  async function carregarSeguranca(){
+    try{
+      const d=await api('GET','/api/owner/seguranca');
+      document.getElementById('seg-status').textContent=d.configurada?'✅ Configurada: '+d.pergunta+' (você pode trocar abaixo).':'⚠️ Ainda não configurada. Cadastre para poder recuperar a senha se esquecer.';
+    }catch(e){}
+  }
+
+  window.salvarSeguranca=async()=>{
+    const resposta=document.getElementById('seg-resposta').value, senha=document.getElementById('seg-senha').value;
+    if(!resposta.trim()){toast('Digite a resposta.');return;}
+    try{
+      await api('PATCH','/api/owner/seguranca',{senha_atual:senha,pergunta:document.getElementById('seg-pergunta').value,resposta});
+      ['seg-resposta','seg-senha'].forEach(i=>document.getElementById(i).value='');
+      toast('Pergunta secreta salva!'); carregarSeguranca();
+    }catch(e){toast(e.message);}
+  };
+
   // ── WORKER NAV ──
   window.workerNav=(page,btn)=>{
     document.querySelectorAll('.wk-page').forEach(p=>p.classList.remove('active'));
@@ -600,7 +727,7 @@ const App = (() => {
     document.querySelectorAll('.wk-rb-filter').forEach(btn=>{
       const txt = btn.textContent.replace(/\s*\(\d+\)/,'').trim();
       if(txt==='Todos'){btn.textContent=`Todos (${total})`;return;}
-      const mapa = {'Vacas':'Vaca','Touros':'Touro','Bois':'Boi','Novilhas':'Novilha','Bezerros':'Bezerro','Bezerras':'Bezerra'};
+      const mapa = {'Vacas':'Vaca','Touros':'Touro','Bois':'Boi','Novilhas':'Novilha','Garrotes':'Garrote','Bezerros':'Bezerro','Bezerras':'Bezerra'};
       const cat = mapa[txt];
       if(cat){
         const n = wkAnimaisCache.filter(a=>a.categoria===cat).length;

@@ -214,4 +214,49 @@ if (!db.prepare('SELECT id FROM vaqueiros WHERE codigo=?').get('VAQ-001')) {
   console.log('Vaqueiro exemplo: VAQ-001 / 1234');
 }
 
+// ── MIGRAÇÕES v10 (aditivas — nunca apagam dados) ──
+function addColumnIfMissing(table, col, def) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name);
+  if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+}
+addColumnIfMissing('owners', 'pergunta_seguranca', "TEXT DEFAULT ''");
+addColumnIfMissing('owners', 'resposta_hash', "TEXT DEFAULT ''");
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS vendas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    animal_brinco TEXT NOT NULL,
+    animal_nome TEXT DEFAULT '',
+    categoria TEXT DEFAULT '',
+    comprador TEXT DEFAULT '',
+    data TEXT NOT NULL,
+    peso_venda REAL,
+    valor REAL NOT NULL DEFAULT 0,
+    forma_pagamento TEXT DEFAULT '',
+    observacao TEXT DEFAULT '',
+    financeiro_id INTEGER,
+    criado_em TEXT DEFAULT (datetime('now'))
+  );
+`);
+db.prepare('INSERT OR IGNORE INTO config (chave,valor) VALUES (?,?)').run('meses_desmama','8');
+
+// Categoria automática: bezerro/bezerra -> garrote/novilha (pela idade);
+// novilha -> vaca (quando tem filho registrado). Só mexe nessas categorias.
+function recalcularCategorias() {
+  const meses = parseInt(db.prepare("SELECT valor FROM config WHERE chave='meses_desmama'").get()?.valor) || 8;
+  let mudou = 0;
+  db.transaction(() => {
+    const corte = new Date(); corte.setMonth(corte.getMonth() - meses);
+    const lim = corte.toISOString().slice(0,10);
+    mudou += db.prepare("UPDATE animais SET categoria='Garrote', sexo='Macho' WHERE ativo=1 AND categoria='Bezerro' AND nascimento IS NOT NULL AND nascimento!='' AND nascimento<=?").run(lim).changes;
+    mudou += db.prepare("UPDATE animais SET categoria='Novilha' WHERE ativo=1 AND categoria='Bezerra' AND nascimento IS NOT NULL AND nascimento!='' AND nascimento<=?").run(lim).changes;
+    mudou += db.prepare(`UPDATE animais SET categoria='Vaca' WHERE ativo=1 AND categoria='Novilha' AND brinco IN (
+      SELECT mae_brinco FROM nascimentos WHERE mae_brinco!=''
+      UNION SELECT mae_brinco FROM animais WHERE mae_brinco!='' AND mae_brinco IS NOT NULL)`).run().changes;
+  })();
+  return mudou;
+}
+db.recalcularCategorias = recalcularCategorias;
+recalcularCategorias();
+
 module.exports = db;

@@ -35,6 +35,7 @@
     </div>
     <div class="login-err" id="login-err"></div>
     <button class="btn-login" onclick="doLogin()">Entrar</button>
+    <div id="esqueci-wrap" style="text-align:center;margin-top:14px"><a href="#" onclick="abrirRecuperar();return false" style="font-size:13px;color:#0F6E56;text-decoration:underline">Esqueci minha senha</a></div>
   </div>
 </div>
 
@@ -100,6 +101,7 @@
         <button class="filter-btn filter-btn-rebanho" onclick="filtrarRebanho('Touro',this)">Touros</button>
         <button class="filter-btn filter-btn-rebanho" onclick="filtrarRebanho('Boi',this)">Bois</button>
         <button class="filter-btn filter-btn-rebanho" onclick="filtrarRebanho('Novilha',this)">Novilhas</button>
+        <button class="filter-btn filter-btn-rebanho" onclick="filtrarRebanho('Garrote',this)">Garrotes</button>
         <button class="filter-btn filter-btn-rebanho" onclick="filtrarRebanho('Bezerro',this)">Bezerros</button>
         <button class="filter-btn filter-btn-rebanho" onclick="filtrarRebanho('Bezerra',this)">Bezerras</button>
       </div>
@@ -150,6 +152,19 @@
       <div class="card"><div id="conf-list-owner"></div></div>
     </div>
 
+    <!-- VENDAS -->
+    <div id="op-vendas" class="page owner-page">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.75rem">
+        <div class="section-title" style="margin:0">Vendas de gado</div>
+        <button class="btn btn-sm btn-primary" style="background:#0F6E56;color:#fff;border-color:#0F6E56" onclick="abrirVenda()">+ Registrar venda</button>
+      </div>
+      <div class="metric-row">
+        <div class="metric-card"><div class="metric-lbl">Animais vendidos</div><div class="metric-val" id="vend-qtd">—</div></div>
+        <div class="metric-card"><div class="metric-lbl">Total vendido</div><div class="metric-val" id="vend-total">—</div></div>
+      </div>
+      <div class="card"><div id="vendas-list"></div></div>
+    </div>
+
     <!-- MORTALIDADE -->
     <div id="op-mortalidade" class="page owner-page">
       <div class="metric-row">
@@ -181,6 +196,7 @@
       <div class="rel-card" onclick="baixarCSV('nascimentos')"><div class="rel-icon" style="background:#fce7f3">🐣</div><div><div style="font-weight:700;font-size:14px">Nascimentos (.csv)</div><div style="font-size:12px;color:#888;margin-top:3px">Histórico completo de nascimentos</div></div></div>
       <div class="rel-card" onclick="baixarCSV('saude')"><div class="rel-icon" style="background:#fef3c7">💉</div><div><div style="font-weight:700;font-size:14px">Saúde (.csv)</div><div style="font-size:12px;color:#888;margin-top:3px">Vacinas, tratamentos e exames</div></div></div>
       <div class="rel-card" onclick="baixarCSV('pesagens')"><div class="rel-icon" style="background:#dbeafe">⚖️</div><div><div style="font-weight:700;font-size:14px">Pesagens (.csv)</div><div style="font-size:12px;color:#888;margin-top:3px">Histórico de pesos</div></div></div>
+      <div class="rel-card" onclick="baixarCSV('vendas')"><div class="rel-icon" style="background:#fef3c7">🏷️</div><div><div style="font-weight:700;font-size:14px">Vendas (.csv)</div><div style="font-size:12px;color:#888;margin-top:3px">Animais vendidos e valores</div></div></div>
       <div class="rel-card" onclick="baixarCSV('financeiro')"><div class="rel-icon" style="background:#f3f4f6">💵</div><div><div style="font-weight:700;font-size:14px">Financeiro (.csv)</div><div style="font-size:12px;color:#888;margin-top:3px">Entradas e saídas</div></div></div>
     </div>
 
@@ -211,6 +227,21 @@
         <div class="fg" style="margin-bottom:12px"><label>Confirmar nova senha</label><input type="password" id="owner-sc" placeholder="mínimo 4 caracteres"/></div>
         <button class="btn btn-primary" onclick="alterarSenhaOwner()">Alterar senha</button>
       </div>
+
+      <div class="card">
+        <div class="card-title" style="margin-bottom:6px">Recuperação de senha</div>
+        <div id="seg-status" style="font-size:12px;color:#888;margin-bottom:12px">Cadastre uma pergunta secreta para poder recuperar a senha se esquecer.</div>
+        <div class="fg" style="margin-bottom:10px"><label>Pergunta</label>
+          <select id="seg-pergunta">
+            <option>Qual o nome do seu primeiro animal?</option>
+            <option>Qual o nome da sua cidade natal?</option>
+            <option>Qual o nome do seu melhor amigo de infância?</option>
+            <option>Qual o nome da sua mãe?</option>
+          </select></div>
+        <div class="fg" style="margin-bottom:10px"><label>Resposta</label><input id="seg-resposta" placeholder="só você deve saber"/></div>
+        <div class="fg" style="margin-bottom:12px"><label>Senha atual (para confirmar)</label><input type="password" id="seg-senha" placeholder="••••"/></div>
+        <button class="btn btn-primary" onclick="salvarSeguranca()">Salvar pergunta secreta</button>
+      </div>
     </div>
 
   </div>
@@ -240,6 +271,10 @@
     <button class="nav-item owner-nav-item" onclick="ownerNav('produtos',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/></svg>
       <span>Produtos</span>
+    </button>
+    <button class="nav-item owner-nav-item" onclick="ownerNav('vendas',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+      <span>Vendas</span>
     </button>
     <button class="nav-item owner-nav-item" onclick="ownerNav('relatorios',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
@@ -399,6 +434,7 @@
         <button class="filter-btn wk-rb-filter" onclick="filtrarRebanhoWorker('Touro',this)">Touros</button>
         <button class="filter-btn wk-rb-filter" onclick="filtrarRebanhoWorker('Boi',this)">Bois</button>
         <button class="filter-btn wk-rb-filter" onclick="filtrarRebanhoWorker('Novilha',this)">Novilhas</button>
+        <button class="filter-btn wk-rb-filter" onclick="filtrarRebanhoWorker('Garrote',this)">Garrotes</button>
         <button class="filter-btn wk-rb-filter" onclick="filtrarRebanhoWorker('Bezerro',this)">Bezerros</button>
         <button class="filter-btn wk-rb-filter" onclick="filtrarRebanhoWorker('Bezerra',this)">Bezerras</button>
       </div>
@@ -419,7 +455,7 @@
       <div class="fg"><label>Brinco / ID *</label><input id="w-r-id" placeholder="ex: 0042"/></div>
       <div class="fg"><label>Nome</label><input id="w-r-nome" placeholder="ex: Mimosa"/></div>
       <div class="fg"><label>Raça</label><input id="w-r-raca" placeholder="Nelore"/></div>
-      <div class="fg"><label>Categoria</label><select id="w-r-cat" onchange="autoSexoCategoria(this.value)"><option>Vaca</option><option>Touro</option><option>Novilha</option><option>Bezerro</option><option>Bezerra</option><option>Boi</option></select></div>
+      <div class="fg"><label>Categoria</label><select id="w-r-cat" onchange="autoSexoCategoria(this.value)"><option>Vaca</option><option>Touro</option><option>Novilha</option><option>Garrote</option><option>Bezerro</option><option>Bezerra</option><option>Boi</option></select></div>
       <div class="fg"><label>Sexo</label><select id="w-r-sexo"><option value="Femea">Fêmea</option><option value="Macho">Macho</option></select></div>
       <div class="fg"><label>Origem</label><select id="w-r-origem"><option>Nascido na fazenda</option><option>Comprado</option></select></div>
       <div class="fg"><label>Nascimento</label><input type="date" id="w-r-nasc"/></div>
@@ -536,6 +572,42 @@
       <div class="fg full"><label>Descrição / sintomas</label><textarea id="w-m-desc" placeholder="Descreva o que foi observado..."></textarea></div>
     </div>
     <button class="btn btn-primary" style="background:#dc2626;border-color:#dc2626" onclick="wSaveMortalidade()">Registrar óbito</button>
+  </div>
+</div>
+
+<!-- Registrar venda -->
+<div id="sheet-venda" class="overlay-bg" onclick="if(event.target===this)closeSheet('sheet-venda')">
+  <div class="overlay-sheet">
+    <div class="overlay-handle"></div>
+    <div class="overlay-title">Registrar venda de gado</div>
+    <div class="alert al-amber" style="margin-bottom:1rem">🏷️ O animal sai do rebanho ativo e o valor entra automaticamente em Finanças.</div>
+    <div class="form-grid">
+      <div class="fg"><label>Brinco do animal *</label><input id="v-brinco" list="lista-animais-venda" placeholder="ex: 0042" oninput="vendaPreencher(this.value)"/><datalist id="lista-animais-venda"></datalist></div>
+      <div class="fg"><label>Animal</label><input id="v-info" disabled placeholder="—"/></div>
+      <div class="fg"><label>Data da venda *</label><input type="date" id="v-data"/></div>
+      <div class="fg"><label>Valor total (R$) *</label><input type="number" id="v-valor" placeholder="0,00" step="0.01"/></div>
+      <div class="fg"><label>Peso na venda (kg)</label><input type="number" id="v-peso" placeholder="ex: 480"/></div>
+      <div class="fg"><label>Forma de pagamento</label><select id="v-forma"><option>À vista</option><option>Parcelado</option><option>Transferência / PIX</option><option>Cheque</option><option>Outro</option></select></div>
+      <div class="fg full"><label>Comprador</label><input id="v-comprador" placeholder="ex: Frigorífico Boi Forte"/></div>
+      <div class="fg full"><label>Observação</label><input id="v-obs" placeholder="Nota opcional..."/></div>
+    </div>
+    <div class="login-err" id="v-err"></div>
+    <button class="btn btn-primary" onclick="salvarVenda()">Confirmar venda</button>
+  </div>
+</div>
+
+<!-- Recuperar senha -->
+<div id="sheet-recuperar" class="overlay-bg" onclick="if(event.target===this)closeSheet('sheet-recuperar')">
+  <div class="overlay-sheet">
+    <div class="overlay-handle"></div>
+    <div class="overlay-title">Recuperar senha</div>
+    <div id="rec-msg" style="font-size:13px;color:#666;margin-bottom:12px">Carregando...</div>
+    <div class="fg" id="rec-resp-wrap" style="margin-bottom:10px"><label id="rec-pergunta">Resposta</label><input id="rec-resposta" placeholder="sua resposta"/></div>
+    <div class="fg hidden" id="rec-cod-wrap" style="margin-bottom:10px"><label>Código de recuperação (definido no Render)</label><input id="rec-codigo" placeholder="código"/></div>
+    <div class="fg" style="margin-bottom:10px"><label>Nova senha</label><input type="password" id="rec-nova" placeholder="mínimo 4 caracteres"/></div>
+    <div class="fg" style="margin-bottom:12px"><label>Confirmar nova senha</label><input type="password" id="rec-conf" placeholder="repita a senha"/></div>
+    <div class="login-err" id="rec-err"></div>
+    <button class="btn btn-primary" id="rec-btn" onclick="redefinirSenha()">Redefinir senha</button>
   </div>
 </div>
 

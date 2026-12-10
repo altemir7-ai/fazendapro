@@ -82,6 +82,89 @@ app.patch('/api/owner/senha', authOwner, (req,res) => {
   res.json({ok:true});
 });
 
+// ── RECUPERAÇÃO DE SENHA ──────────────────────────
+const normResp = t => String(t||'').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+let recTent = [];
+function recLimitado() {
+  const agora = Date.now();
+  recTent = recTent.filter(t => agora - t < 15*60*1000);
+  return recTent.length >= 5;
+}
+
+app.get('/api/owner/seguranca', authOwner, (req,res) => {
+  const o = db.prepare('SELECT pergunta_seguranca,resposta_hash FROM owners LIMIT 1').get();
+  res.json({configurada: !!(o.resposta_hash), pergunta: o.pergunta_seguranca||''});
+});
+
+app.patch('/api/owner/seguranca', authOwner, (req,res) => {
+  const {senha_atual, pergunta, resposta} = req.body;
+  const o = db.prepare('SELECT * FROM owners LIMIT 1').get();
+  if (!bcrypt.compareSync(senha_atual||'', o.senha_hash)) return res.status(401).json({error:'Senha atual incorreta.'});
+  if (!pergunta?.trim()) return res.status(400).json({error:'Escolha ou escreva uma pergunta.'});
+  if (normResp(resposta).length < 3) return res.status(400).json({error:'A resposta precisa ter pelo menos 3 letras.'});
+  db.prepare('UPDATE owners SET pergunta_seguranca=?, resposta_hash=? WHERE id=?').run(pergunta.trim(), bcrypt.hashSync(normResp(resposta),10), o.id);
+  res.json({ok:true});
+});
+
+app.post('/api/recuperar/pergunta', (req,res) => {
+  const o = db.prepare('SELECT pergunta_seguranca,resposta_hash FROM owners LIMIT 1').get();
+  const codigo = !!process.env.CODIGO_RECUPERACAO;
+  if (!o?.resposta_hash && !codigo) return res.status(404).json({error:'Nenhuma pergunta de segurança foi cadastrada ainda. Entre por outro meio ou peça ajuda para redefinir a senha pelo Render.'});
+  res.json({pergunta: o.resposta_hash ? o.pergunta_seguranca : '', temPergunta: !!o.resposta_hash, temCodigo: codigo});
+});
+
+app.post('/api/recuperar/redefinir', (req,res) => {
+  if (recLimitado()) return res.status(429).json({error:'Muitas tentativas. Aguarde 15 minutos e tente de novo.'});
+  const {resposta, codigo, senha_nova} = req.body;
+  if (!senha_nova || senha_nova.length < 4) return res.status(400).json({error:'A nova senha precisa ter pelo menos 4 caracteres.'});
+  const o = db.prepare('SELECT * FROM owners LIMIT 1').get();
+  let ok = false;
+  if (resposta && o.resposta_hash) ok = bcrypt.compareSync(normResp(resposta), o.resposta_hash);
+  if (!ok && codigo && process.env.CODIGO_RECUPERACAO) ok = String(codigo).trim() === process.env.CODIGO_RECUPERACAO;
+  if (!ok) { recTent.push(Date.now()); return res.status(401).json({error:'Resposta incorreta.'}); }
+  db.prepare('UPDATE owners SET senha_hash=? WHERE id=?').run(bcrypt.hashSync(senha_nova,10), o.id);
+  recTent = [];
+  res.json({ok:true});
+});
+
+// ── VENDAS ────────────────────────────────────────
+app.get('/api/vendas', authOwner, (req,res) => {
+  res.json(db.prepare('SELECT * FROM vendas ORDER BY data DESC, id DESC').all());
+});
+
+app.post('/api/vendas', authOwner, (req,res) => {
+  const {animal_brinco,comprador,data,peso_venda,valor,forma_pagamento,observacao} = req.body;
+  if (!animal_brinco?.trim()) return res.status(400).json({error:'Informe o brinco do animal.'});
+  const v = Number(valor);
+  if (!(v >= 0) || valor === '' || valor == null) return res.status(400).json({error:'Informe o valor da venda.'});
+  const a = db.prepare('SELECT * FROM animais WHERE brinco=? AND ativo=1').get(animal_brinco.trim());
+  if (!a) return res.status(404).json({error:'Animal não encontrado no rebanho ativo.'});
+  const dt = data || new Date().toISOString().slice(0,10);
+  try {
+    db.transaction(() => {
+      const fin = db.prepare("INSERT INTO financeiro (tipo,categoria,valor,data,animal_brinco,observacao,registrado_por) VALUES ('entrada','Venda de animal',?,?,?,?,NULL)")
+        .run(v, dt, a.brinco, `Venda ${a.brinco}${a.nome?' ('+a.nome+')':''}${comprador?' para '+comprador:''}`);
+      db.prepare('INSERT INTO vendas (animal_brinco,animal_nome,categoria,comprador,data,peso_venda,valor,forma_pagamento,observacao,financeiro_id) VALUES (?,?,?,?,?,?,?,?,?,?)')
+        .run(a.brinco, a.nome||'', a.categoria, comprador||'', dt, peso_venda||null, v, forma_pagamento||'', observacao||'', fin.lastInsertRowid);
+      db.prepare('UPDATE animais SET ativo=0 WHERE id=?').run(a.id);
+      addFeed(null,'Venda',`Venda registrada — animal ${a.brinco}${comprador?' para '+comprador:''}`,'amber');
+    })();
+    res.json({ok:true});
+  } catch(e) { res.status(500).json({error:e.message}); }
+});
+
+// Desfazer venda: animal volta ao rebanho e o lançamento financeiro é removido
+app.delete('/api/vendas/:id', authOwner, (req,res) => {
+  const v = db.prepare('SELECT * FROM vendas WHERE id=?').get(req.params.id);
+  if (!v) return res.status(404).json({error:'Venda não encontrada.'});
+  db.transaction(() => {
+    if (v.financeiro_id) db.prepare('DELETE FROM financeiro WHERE id=?').run(v.financeiro_id);
+    db.prepare('UPDATE animais SET ativo=1 WHERE brinco=?').run(v.animal_brinco);
+    db.prepare('DELETE FROM vendas WHERE id=?').run(v.id);
+  })();
+  res.json({ok:true});
+});
+
 // ── VAQUEIROS ─────────────────────────────────────
 app.get('/api/vaqueiros', authOwner, (req,res) => {
   res.json(db.prepare(`
@@ -196,16 +279,19 @@ app.post('/api/sync', authAny, (req,res) => {
     }
   })();
 
+  db.recalcularCategorias();
   res.json({ok:true,synced:r});
 });
 
 // ── ANIMAIS ───────────────────────────────────────
 app.get('/api/animais', authOwner, (req,res) => {
+  db.recalcularCategorias();
   res.json(db.prepare(`SELECT a.*,v.nome as vaqueiro_nome FROM animais a LEFT JOIN vaqueiros v ON a.registrado_por=v.id WHERE a.ativo=1 ORDER BY a.brinco`).all());
 });
 
 // Rota para o vaqueiro listar animais (somente campos necessários para conferência)
 app.get('/api/animais/lista', authAny, (req,res) => {
+  db.recalcularCategorias();
   res.json(db.prepare(`SELECT id,brinco,nome,categoria,raca FROM animais WHERE ativo=1 ORDER BY brinco`).all());
 });
 
@@ -446,6 +532,7 @@ app.get('/api/relatorio/csv/:tabela', authOwner, (req,res) => {
     nascimentos: 'SELECT brinco_bezerro,nome_bezerro,sexo,mae_brinco,pai_brinco,data_nascimento,peso_nascimento,condicao,observacoes FROM nascimentos',
     saude: 'SELECT animal_brinco,tipo,produto,dose,data,proxima_dose,custo,observacoes FROM saude ORDER BY data DESC',
     pesagens: 'SELECT animal_brinco,peso,data,condicao_corporal,observacoes FROM pesagens ORDER BY data DESC',
+    vendas: 'SELECT animal_brinco,animal_nome,categoria,comprador,data,peso_venda,valor,forma_pagamento,observacao FROM vendas ORDER BY data DESC',
     financeiro: 'SELECT tipo,categoria,valor,data,animal_brinco,observacao FROM financeiro ORDER BY data DESC'
   };
   const query = tabelas[req.params.tabela];
@@ -590,4 +677,4 @@ app.get('/api/alertas/whatsapp', authOwner, (req,res) => {
   res.json({ok:true,url:`https://wa.me/${numero}?text=${texto}`,count:vencidos.length});
 });
 
-app.listen(PORT, () => console.log(`FazendaPro v5 rodando na porta ${PORT}`));
+app.listen(PORT, () => console.log(`FazendaPro v10 rodando na porta ${PORT}`));
