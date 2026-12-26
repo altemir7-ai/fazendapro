@@ -15,7 +15,8 @@ const LocalDB = (() => {
           }
         });
       };
-      req.onsuccess=e=>{db=e.target.result;res(db);};
+      req.onsuccess=e=>{db=e.target.result;db.onversionchange=()=>{db.close();db=null;};res(db);};
+      req.onblocked=()=>console.log('IndexedDB bloqueado por outra aba');
       req.onerror=()=>rej(req.error);
     });
   }
@@ -31,6 +32,7 @@ const LocalDB = (() => {
   }
   async function getAll(store){
     const d=await open();
+    if(!d.objectStoreNames.contains(store))return [];
     return new Promise((res,rej)=>{
       const tx=d.transaction(store,'readonly');
       const r=tx.objectStore(store).getAll();

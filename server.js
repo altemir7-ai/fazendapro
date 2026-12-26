@@ -812,4 +812,4 @@ app.get('/api/alertas/whatsapp', authOwner, (req,res) => {
   res.json({ok:true,url:`https://wa.me/${numero}?text=${texto}`,count:vencidos.length});
 });
 
-app.listen(PORT, () => console.log(`FazendaPro v11 rodando na porta ${PORT}`));
+app.listen(PORT, () => console.log(`FazendaPro v12 rodando na porta ${PORT}`));
